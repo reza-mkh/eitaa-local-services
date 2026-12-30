@@ -31,7 +31,9 @@ interface Category {
 interface Location {
   id: string
   name: string
+  display_name?: string
   code: string | null
+  type?: 'CITY' | 'VILLAGE'
 }
 
 type LocationType =
@@ -100,6 +102,90 @@ const locationLabels: Record<LocationType, string> = {
   neighborhood: 'محله',
 }
 
+interface LocationComboboxProps {
+  options: Location[]
+  selectedLabel: string
+  searchValue: string
+  placeholder: string
+  disabled?: boolean
+  emptyMessage: string
+  noResultsMessage?: string
+  getOptionLabel?: (item: Location) => string
+  onSearchChange: (value: string) => void
+  onSelect: (item: Location) => void
+}
+
+function LocationCombobox({
+  options,
+  selectedLabel,
+  searchValue,
+  placeholder,
+  disabled = false,
+  emptyMessage,
+  noResultsMessage = 'نتیجه‌ای پیدا نشد.',
+  getOptionLabel = (item) => item.name,
+  onSearchChange,
+  onSelect,
+}: LocationComboboxProps) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <div
+      className="relative"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setOpen(false)
+        }
+      }}
+    >
+      <div className="relative">
+        <input
+          type="text"
+          value={open ? searchValue : selectedLabel}
+          onFocus={() => setOpen(true)}
+          onChange={(event) => {
+            onSearchChange(event.target.value)
+            setOpen(true)
+          }}
+          placeholder={placeholder}
+          disabled={disabled}
+          autoComplete="off"
+          className="w-full rounded-xl border border-slate-300 bg-white p-3 pl-9 text-sm outline-none focus:border-blue-500 disabled:bg-slate-100"
+        />
+
+        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+          {open ? '⌃' : '⌄'}
+        </span>
+      </div>
+
+      {open && !disabled && (
+        <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+          {options.length > 0 ? (
+            options.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onSelect(item)
+                  setOpen(false)
+                }}
+                className="w-full px-3 py-3 text-right text-sm hover:bg-blue-50"
+              >
+                {getOptionLabel(item)}
+              </button>
+            ))
+          ) : (
+            <p className="px-3 py-3 text-sm text-slate-500">
+              {searchValue.trim() ? noResultsMessage : emptyMessage}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function CreateRequestPage() {
   const [searchParams] = useSearchParams()
 
@@ -140,6 +226,16 @@ export default function CreateRequestPage() {
   )
 
   const availableServices = selectedCategory?.services ?? []
+  const [provinceSearch, setProvinceSearch] = useState('')
+  const [countySearch, setCountySearch] = useState('')
+  const [citySearch, setCitySearch] = useState('')
+  const filteredProvinces = provinces.filter((item) =>
+    item.name.includes(provinceSearch.trim()),
+  )
+
+  const filteredCounties = counties.filter((item) =>
+    item.name.includes(countySearch.trim()),
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -201,7 +297,10 @@ export default function CreateRequestPage() {
   }, [])
 
   useEffect(() => {
-    if (!provinceId) return
+    if (!provinceId) {
+      setCounties([])
+      return
+    }
 
     let cancelled = false
 
@@ -229,14 +328,53 @@ export default function CreateRequestPage() {
   }, [provinceId])
 
   useEffect(() => {
-    if (!countyId) return
-  
+    if (!countryId) {
+      setProvinces([])
+      return
+    }
+
     let cancelled = false
 
-    async function loadCities() {
+    async function loadProvinces() {
+      try {
+        const response = await api.get<Location[]>('/locations/provinces/', {
+          params: { country_id: countryId },
+        })
+
+        if (!cancelled) {
+          setProvinces(response.data)
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLocationError(getErrorMessage(error))
+        }
+      }
+    }
+
+    loadProvinces()
+
+    return () => {
+      cancelled = true
+    }
+  }, [countryId])
+
+  useEffect(() => {
+    const searchTerm = citySearch.trim()
+
+    if (!countyId || !searchTerm) {
+      setCities([])
+      return
+    }
+
+    let cancelled = false
+
+    const timer = window.setTimeout(async () => {
       try {
         const response = await api.get<Location[]>('/locations/cities/', {
-          params: { county_id: countyId },
+          params: {
+            county_id: countyId,
+            search: searchTerm,
+          },
         })
 
         if (!cancelled) {
@@ -247,14 +385,13 @@ export default function CreateRequestPage() {
           setLocationError(getErrorMessage(error))
         }
       }
-    }
-
-    loadCities()
+    }, 300)
 
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
     }
-  }, [countyId])
+  }, [countyId, citySearch])
 
   useEffect(() => {
     if (!cityId) return
@@ -295,6 +432,11 @@ export default function CreateRequestPage() {
       setCountyId('')
       setCityId('')
       setNeighborhoodId('')
+
+      setProvinceSearch('')
+      setCountySearch('')
+      setCitySearch('')
+
       setProvinces([])
       setCounties([])
       setCities([])
@@ -305,6 +447,10 @@ export default function CreateRequestPage() {
       setCountyId('')
       setCityId('')
       setNeighborhoodId('')
+
+      setCountySearch('')
+      setCitySearch('')
+
       setCounties([])
       setCities([])
       setNeighborhoods([])
@@ -313,6 +459,9 @@ export default function CreateRequestPage() {
     if (level === 'county') {
       setCityId('')
       setNeighborhoodId('')
+
+      setCitySearch('')
+
       setCities([])
       setNeighborhoods([])
     }
@@ -343,7 +492,7 @@ export default function CreateRequestPage() {
         selected = {
           location_type: 'city',
           location_id: item.id,
-          location_name: item.name,
+          location_name: item.display_name ?? item.name,
         }
       }
     } else if (countyId) {
@@ -606,11 +755,13 @@ export default function CreateRequestPage() {
                     setCityId('')
                     setNeighborhoodId('')
 
-                    setProvinces([])
+                    setProvinceSearch('')
+                    setCountySearch('')
+                    setCitySearch('')
+
                     setCounties([])
                     setCities([])
                     setNeighborhoods([])
-
                     setServiceAreas([
                       {
                         location_type: 'country',
@@ -638,71 +789,93 @@ export default function CreateRequestPage() {
             </p>
           </div>
 
+
           <div>
             <label className="mb-2 block text-sm font-medium">
               استان
             </label>
-            <select
-              value={provinceId}
-              onChange={(event) => {
-                setProvinceId(event.target.value)
+
+            <LocationCombobox
+              options={filteredProvinces}
+              selectedLabel={
+                provinces.find((item) => item.id === provinceId)?.name ?? ''
+              }
+              searchValue={provinceSearch}
+              placeholder="انتخاب یا جستجوی استان..."
+              disabled={!countryId || allIran}
+              emptyMessage="استانی پیدا نشد."
+              onSearchChange={(value) => {
+                setProvinceSearch(value)
+                setProvinceId('')
                 resetLocationChildren('province')
               }}
-              disabled={!countryId || allIran}
-              className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm disabled:bg-slate-100"
-            >
-              <option value="">انتخاب استان</option>
-              {provinces.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              onSelect={(item) => {
+                setProvinceId(item.id)
+                setProvinceSearch('')
+                resetLocationChildren('province')
+              }}
+            />
           </div>
 
           <div>
             <label className="mb-2 block text-sm font-medium">
               شهرستان
             </label>
-            <select
-              value={countyId}
-              onChange={(event) => {
-                setCountyId(event.target.value)
+
+            <LocationCombobox
+              options={filteredCounties}
+              selectedLabel={
+                counties.find((item) => item.id === countyId)?.name ?? ''
+              }
+              searchValue={countySearch}
+              placeholder="انتخاب یا جستجوی شهرستان..."
+              disabled={!provinceId || allIran}
+              emptyMessage="شهرستانی پیدا نشد."
+              onSearchChange={(value) => {
+                setCountySearch(value)
+                setCountyId('')
                 resetLocationChildren('county')
               }}
-              disabled={!provinceId || allIran}
-              className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm disabled:bg-slate-100"
-            >
-              <option value="">انتخاب شهرستان</option>
-              {counties.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              onSelect={(item) => {
+                setCountyId(item.id)
+                setCountySearch('')
+                resetLocationChildren('county')
+              }}
+            />
           </div>
 
           <div>
             <label className="mb-2 block text-sm font-medium">
               شهر / روستا
             </label>
-            <select
-              value={cityId}
-              onChange={(event) => {
-                setCityId(event.target.value)
+
+            <LocationCombobox
+              options={cities}
+              selectedLabel={
+                cities.find((item) => item.id === cityId)
+                  ? `${cities.find((item) => item.id === cityId)?.display_name ?? cities.find((item) => item.id === cityId)?.name} (${cities.find((item) => item.id === cityId)?.type === 'CITY' ? 'شهر' : 'روستا'})`
+                  : ''
+              }
+              searchValue={citySearch}
+              placeholder="انتخاب یا جستجوی شهر و روستا..."
+              disabled={!countyId || allIran}
+              emptyMessage="برای نمایش نتایج، نام شهر یا روستا را تایپ کنید."
+              getOptionLabel={(item) =>
+                `${item.display_name ?? item.name} (${item.type === 'CITY' ? 'شهر' : 'روستا'})`
+              }
+              onSearchChange={(value) => {
+                setCitySearch(value)
+                setCityId('')
                 resetLocationChildren('city')
               }}
-              disabled={!countyId || allIran}
-              className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm disabled:bg-slate-100"
-            >
-              <option value="">انتخاب شهر / روستا</option>
-              {cities.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              onSelect={(item) => {
+                setCityId(item.id)
+                setCitySearch(item.display_name ?? item.name)
+                resetLocationChildren('city')
+              }}
+            />
           </div>
+
 
           <div>
             <label className="mb-2 block text-sm font-medium">

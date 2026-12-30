@@ -85,8 +85,8 @@ DATABASES = {
         "NAME": "eitaa_local_services",
         "USER": "eitaa_user",
         "PASSWORD": os.environ["POSTGRES_PASSWORD"],
-        "HOST": "localhost",
-        "PORT": "5432",
+        "HOST": os.getenv("POSTGRES_HOST", "localhost"),
+        "PORT": os.getenv("POSTGRES_PORT", "5432"),
     }
 }
 

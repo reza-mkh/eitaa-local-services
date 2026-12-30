@@ -2668,7 +2668,40 @@ class RequestCompletionCancellationAPITests(TestCase):
             service_request.status,
             ServiceRequest.Status.IN_PROGRESS,
         )
+    def test_specialist_cannot_complete_or_cancel_request(self):
+        service_request = self.create_request(
+            ServiceRequest.Status.IN_PROGRESS,
+        )
 
+        self.client.force_authenticate(
+            user=self.specialist,
+        )
+
+        complete_response = self.client.post(
+            self.get_complete_url(service_request),
+            format="json",
+        )
+        cancel_response = self.client.post(
+            self.get_cancel_url(service_request),
+            {"reason": "Unauthorized cancellation"},
+            format="json",
+        )
+
+        self.assertEqual(
+            complete_response.status_code,
+            400,
+        )
+        self.assertEqual(
+            cancel_response.status_code,
+            400,
+        )
+
+        service_request.refresh_from_db()
+
+        self.assertEqual(
+            service_request.status,
+            ServiceRequest.Status.IN_PROGRESS,
+        )
     def test_request_cannot_be_completed_from_invalid_status_through_api(self):
         service_request = self.create_request(
             ServiceRequest.Status.ACTIVE,
@@ -3139,7 +3172,47 @@ class FinalAgreementAPITests(TestCase):
             str(other_agreement.pk),
             returned_ids,
         )
+    def test_specialist_sees_only_own_agreements(self):
+        own_agreement = self.create_agreement()
 
+        other_request = ServiceRequest.objects.create(
+            customer=self.other_customer,
+            service=self.service,
+            title="Other specialist agreement request",
+            description="Other description",
+            service_name_snapshot=self.service.name,
+            customer_name_snapshot="Other Customer",
+            status=ServiceRequest.Status.IN_CONVERSATION,
+            idempotency_key=uuid.uuid4(),
+        )
+
+        other_agreement = FinalAgreement.objects.create(
+            service_request=other_request,
+            specialist=self.other_specialist,
+            expires_at=timezone.now() + timedelta(hours=24),
+        )
+
+        self.authenticate(self.specialist)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        returned_ids = {
+            item["id"] for item in response.data
+        }
+
+        self.assertEqual(
+            returned_ids,
+            {str(own_agreement.pk)},
+        )
+        self.assertNotIn(
+            str(other_agreement.pk),
+            returned_ids,
+        )
     def test_api_specialist_can_confirm_final_agreement(self):
         agreement = self.create_agreement()
         self.authenticate(self.specialist)

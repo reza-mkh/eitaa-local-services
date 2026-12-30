@@ -18,11 +18,14 @@ from apps.locations.serializers import (
 )
 
 
+
 class LocationListView(APIView):
     model = None
     serializer_class = None
     parent_parameter = None
     parent_filters = {}
+    search_parameter = None
+    search_limit = 50
     permission_classes = [AllowAny]
 
     def get(self, request):
@@ -60,13 +63,27 @@ class LocationListView(APIView):
                 **{f"{self.parent_field}_id": parent_id}
             )
 
+        if self.search_parameter:
+            search_term = request.query_params.get(
+                self.search_parameter,
+                "",
+            ).strip()
+
+            if not search_term:
+                return Response([])
+
+            queryset = (
+                queryset
+                .filter(display_name__icontains=search_term)
+                .order_by("display_name", "id")[:self.search_limit]
+            )
+
         serializer = self.serializer_class(
             queryset,
             many=True,
         )
 
         return Response(serializer.data)
-
 
 class CountryListView(LocationListView):
     model = Country
@@ -99,6 +116,7 @@ class CityListView(LocationListView):
     serializer_class = CitySerializer
     parent_parameter = "county_id"
     parent_field = "county"
+    search_parameter = "search"
     parent_filters = {
         "county__is_active": True,
         "county__province__is_active": True,

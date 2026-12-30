@@ -32,6 +32,13 @@ class CountySerializer(LocationSerializer):
 class CitySerializer(LocationSerializer):
     class Meta(LocationSerializer.Meta):
         model = City
+        fields = (
+            "id",
+            "name",
+            "display_name",
+            "code",
+            "type",
+        )
 
 
 class NeighborhoodSerializer(LocationSerializer):

@@ -416,7 +416,36 @@ class ConversationAPITests(TestCase):
             str(other_conversation.pk),
             returned_ids,
         )
+    def test_specialist_sees_only_own_conversations(self):
+        own_conversation = self.create_conversation()
 
+        other_conversation = Conversation.objects.create(
+            service_request=self.service_request,
+            specialist=self.other_specialist,
+            requested_by=self.customer,
+        )
+
+        self.authenticate(self.specialist)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        returned_ids = {
+            item["id"] for item in response.data
+        }
+
+        self.assertEqual(
+            returned_ids,
+            {str(own_conversation.pk)},
+        )
+        self.assertNotIn(
+            str(other_conversation.pk),
+            returned_ids,
+        )
     def test_unrelated_user_cannot_access_conversation_action(self):
         conversation = self.create_conversation()
         self.authenticate(self.other_specialist)

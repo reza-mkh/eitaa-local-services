@@ -31,7 +31,9 @@ class LocationHierarchyTests(TestCase):
         self.city = City.objects.create(
             county=self.county,
             name="Shiraz City",
-            code="SHC",
+            code="TEST-CITY-001",
+            source_id=900001,
+            type=City.Type.CITY,
         )
         self.neighborhood = Neighborhood.objects.create(
             city=self.city,
@@ -52,6 +54,26 @@ class LocationHierarchyTests(TestCase):
         self.assertEqual(str(self.city), "Shiraz City - Shiraz")
         self.assertEqual(str(self.neighborhood), "Maali Abad - Shiraz City")
 
+    def test_duplicate_city_names_in_same_county_are_allowed(self):
+        first_city = City.objects.create(
+            county=self.county,
+            name="Aliabad",
+            code="TEST-CITY-004",
+            source_id=900004,
+            type=City.Type.CITY,
+        )
+
+        second_city = City.objects.create(
+            county=self.county,
+            name="Aliabad",
+            code="TEST-VILLAGE-005",
+            source_id=900005,
+            type=City.Type.VILLAGE,
+        )
+
+        self.assertEqual(first_city.name, second_city.name)
+        self.assertNotEqual(first_city.id, second_city.id)
+        self.assertNotEqual(first_city.type, second_city.type)
 
 class LocationAPITests(APITestCase):
     def setUp(self):
@@ -72,7 +94,10 @@ class LocationAPITests(APITestCase):
         self.city = City.objects.create(
             county=self.county,
             name="Shiraz City",
-            code="SHC",
+            code="TEST-CITY-002",
+            source_id=900002,
+            type=City.Type.CITY,
+            display_name="Shiraz City",
         )
         self.neighborhood = Neighborhood.objects.create(
             city=self.city,
@@ -109,15 +134,45 @@ class LocationAPITests(APITestCase):
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]["name"], "Shiraz")
 
-    def test_cities_endpoint(self):
+
+    def test_cities_endpoint_requires_search_term(self):
         response = self.client.get(
             reverse("locations:city-list"),
             {"county_id": str(self.county.id)},
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, [])
+
+    def test_cities_endpoint_searches_display_name(self):
+        City.objects.create(
+            county=self.county,
+            name="Aliabad",
+            display_name="علی‌آباد (دهستان مرکزی)",
+            code="TEST-CITY-006",
+            source_id=900006,
+            type=City.Type.VILLAGE,
+        )
+
+        response = self.client.get(
+            reverse("locations:city-list"),
+            {
+                "county_id": str(self.county.id),
+                "search": "علی‌آباد",
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
-        self.assertEqual(response.data[0]["name"], "Shiraz City")
+        self.assertEqual(
+            response.data[0]["display_name"],
+            "علی‌آباد (دهستان مرکزی)",
+        )
+        self.assertEqual(
+            response.data[0]["name"],
+            "Aliabad",
+        )
+
 
     def test_neighborhoods_endpoint(self):
         response = self.client.get(
@@ -178,6 +233,9 @@ class LocationAPITests(APITestCase):
         inactive_city = City.objects.create(
             county=inactive_county,
             name="Inactive City",
+            code="TEST-CITY-003",
+            source_id=900003,
+            type=City.Type.CITY,
             is_active=True,
         )
 

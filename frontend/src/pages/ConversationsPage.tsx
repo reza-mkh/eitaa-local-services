@@ -340,16 +340,12 @@ export default function ConversationsPage() {
                 agreement.service_request === conversation.service_request,
             )
 
-            const pendingOrConfirmedAgreement = requestAgreements.some(
-              (agreement) =>
-                agreement.status === 'pending' ||
-                agreement.status === 'confirmed',
-            )
+            const hasAnyFinalAgreement = requestAgreements.length > 0
 
             const canCreateAgreement =
               isRequestCustomer &&
               conversation.status === 'active' &&
-              !pendingOrConfirmedAgreement
+              !hasAnyFinalAgreement
 
             return (
               <article

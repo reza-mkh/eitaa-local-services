@@ -51,6 +51,11 @@ class Province(models.Model):
         blank=True,
         null=True,
     )
+    source_id = models.PositiveBigIntegerField(
+        unique=True,
+        null=True,
+        blank=True,
+    )
     is_active = models.BooleanField(default=True)
     display_order = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -86,6 +91,11 @@ class County(models.Model):
         blank=True,
         null=True,
     )
+    source_id = models.PositiveBigIntegerField(
+        unique=True,
+        null=True,
+        blank=True,
+    )
     is_active = models.BooleanField(default=True)
     display_order = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -104,7 +114,12 @@ class County(models.Model):
     def __str__(self):
         return f"{self.name} - {self.province.name}"
 
+
 class City(models.Model):
+    class Type(models.TextChoices):
+        CITY = "CITY", "شهر"
+        VILLAGE = "VILLAGE", "آبادی"
+
     id = models.UUIDField(
         primary_key=True,
         default=uuid.uuid4,
@@ -116,8 +131,25 @@ class City(models.Model):
         related_name="cities",
     )
     name = models.CharField(max_length=150)
+    type = models.CharField(
+        max_length=10,
+        choices=Type.choices,
+        null=True,
+        blank=True,
+    )
+    display_name = models.CharField(
+        max_length=300,
+        blank=True,
+        default="",
+    )
+    source_id = models.PositiveBigIntegerField(
+        unique=True,
+        null=True,
+        blank=True,
+    )
     code = models.CharField(
         max_length=20,
+        unique=True,
         blank=True,
         null=True,
     )
@@ -128,13 +160,6 @@ class City(models.Model):
 
     class Meta:
         ordering = ["display_order", "name"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["county", "name"],
-                condition=models.Q(is_active=True),
-                name="unique_active_city_name_per_county",
-            ),
-        ]
 
     def __str__(self):
         return f"{self.name} - {self.county.name}"
